@@ -28,8 +28,8 @@ CUSTOM_PACKAGES="$CUSTOM_PACKAGES \
 curl"
 # 根据开关决定是否加入 bxplug
 if [ "$INCLUDE_BXPLUG" = "true" ]; then
-  echo ">>> Including bxplug"
-  CUSTOM_PACKAGES="$CUSTOM_PACKAGES bxplug"
+  echo ">>> Including bxplug and luci-compat"
+  CUSTOM_PACKAGES="$CUSTOM_PACKAGES bxplug luci-compat"
 else
   echo ">>> Skipping bxplug"
 fi
