@@ -274,8 +274,8 @@ jobs:
             https://api.github.com/repos/liandu2024/Open-Box/releases/latest)
 
           VERSION=$(echo "$RELEASE_JSON" | jq -r '.tag_name')
-          ASSET=$(echo "$RELEASE_JSON" | jq -c '[.assets[] | select(.name | test("^open-box-v[0-9][^/]*-openwrt-x64\.apk$"))][0] // empty')
-          CHECKSUM_ASSET=$(echo "$RELEASE_JSON" | jq -c '[.assets[] | select(.name | test("^open-box-v[0-9][^/]*-openwrt-x64\.apk\\.sha256$"))][0] // empty')
+          ASSET=$(echo "$RELEASE_JSON" | jq -c '[.assets[] | select(.name | test("^open-box-v[0-9][^/]*-openwrt-x64[.]apk$"))][0] // empty')
+          CHECKSUM_ASSET=$(echo "$RELEASE_JSON" | jq -c '[.assets[] | select(.name | test("^open-box-v[0-9][^/]*-openwrt-x64[.]apk[.]sha256$"))][0] // empty')
           if [ -z "$ASSET" ] || [ -z "$CHECKSUM_ASSET" ]; then
             echo "ERROR: Open-Box x86_64 APK or SHA256 file not found in latest release: $VERSION"
             exit 1
