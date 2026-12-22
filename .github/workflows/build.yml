@@ -36,6 +36,11 @@ on:
         required: true
         type: boolean
         default: true
+      include_openbox:
+        description: "Include Open-Box (latest official x86_64 release)"
+        required: true
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
@@ -55,6 +60,7 @@ jobs:
           echo "IP Mode          : ${{ github.event.inputs.ip_mode }}"
           echo "Include OpenClash: ${{ github.event.inputs.include_openclash }}"
           echo "Include bxplug   : ${{ github.event.inputs.include_bxplug }}"
+          echo "Include Open-Box : ${{ github.event.inputs.include_openbox }}"
           echo "===================================="
 
       - name: Validate OpenWrt Version
@@ -207,6 +213,55 @@ jobs:
           # 打印版本信息（方便确认）
           files/etc/openclash/core/clash_meta -v || true
 
+      # ====================== 下载 Open-Box 最新版本 ======================
+      - name: Download Latest Open-Box
+        if: ${{ github.event.inputs.include_openbox == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "===================================="
+          echo "Downloading latest official Open-Box for OpenWrt 25+ / x86_64"
+          echo "===================================="
+          IB_DIR=$(find openwrt -maxdepth 1 -type d -name 'openwrt-imagebuilder-*' | head -n 1)
+          if [ -z "$IB_DIR" ]; then
+            echo "ERROR: ImageBuilder directory not found"
+            exit 1
+          fi
+          mkdir -p "$IB_DIR/packages"
+
+          RELEASE_JSON=$(curl -fsSL --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/liandu2024/Open-Box/releases/latest)
+
+          VERSION=$(echo "$RELEASE_JSON" | jq -r '.tag_name')
+          ASSET=$(echo "$RELEASE_JSON" | jq -c '[.assets[] | select(.name | test("^open-box-v[0-9][^/]*-openwrt-x64\\.apk$"))][0] // empty')
+          CHECKSUM_ASSET=$(echo "$RELEASE_JSON" | jq -c '[.assets[] | select(.name | test("^open-box-v[0-9][^/]*-openwrt-x64\\.apk\\.sha256$"))][0] // empty')
+          if [ -z "$ASSET" ] || [ -z "$CHECKSUM_ASSET" ]; then
+            echo "ERROR: Open-Box x86_64 APK or SHA256 file not found in latest release: $VERSION"
+            exit 1
+          fi
+
+          FILE=$(echo "$ASSET" | jq -r '.name')
+          URL=$(echo "$ASSET" | jq -r '.browser_download_url')
+          CHECKSUM_FILE=$(echo "$CHECKSUM_ASSET" | jq -r '.name')
+          CHECKSUM_URL=$(echo "$CHECKSUM_ASSET" | jq -r '.browser_download_url')
+          echo "Open-Box Version: $VERSION"
+          echo "Package: $FILE"
+
+          curl -fL --retry 3 "$URL" -o "$IB_DIR/packages/$FILE"
+          curl -fL --retry 3 "$CHECKSUM_URL" -o "/tmp/$CHECKSUM_FILE"
+          EXPECTED_SHA=$(awk '{print $1}' "/tmp/$CHECKSUM_FILE")
+          ACTUAL_SHA=$(sha256sum "$IB_DIR/packages/$FILE" | awk '{print $1}')
+          if [ -z "$EXPECTED_SHA" ] || [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
+            echo "ERROR: Open-Box SHA256 verification failed"
+            exit 1
+          fi
+
+          echo "Open-Box package downloaded and SHA256 verified"
+          ls -lh "$IB_DIR/packages/$FILE"
+
       # ====================== 准备自定义 APK ======================
       - name: Prepare Custom APK Packages
         if: ${{ github.event.inputs.include_bxplug == 'true' }}
@@ -267,11 +322,13 @@ jobs:
           ROOTFS_SIZE="${{ github.event.inputs.rootfs_size }}"
           INCLUDE_OPENCLASH="${{ github.event.inputs.include_openclash }}"
           INCLUDE_BXPLUG="${{ github.event.inputs.include_bxplug }}"
+          INCLUDE_OPENBOX="${{ github.event.inputs.include_openbox }}"
           
           # 这里执行脚本
           chmod +x ../../shell/custom-packages.sh
           export INCLUDE_OPENCLASH
           export INCLUDE_BXPLUG
+          export INCLUDE_OPENBOX
           source ../../shell/custom-packages.sh
           echo "CUSTOM_PACKAGES=$CUSTOM_PACKAGES"
           echo "Starting build with ROOTFS_PARTSIZE=$ROOTFS_SIZE ..."
