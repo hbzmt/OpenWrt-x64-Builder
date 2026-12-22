@@ -11,8 +11,20 @@ jobs:
   sync-versions:
     runs-on: ubuntu-latest
     steps:
+      - name: Check Workflow Update Token
+        env:
+          WORKFLOW_UPDATE_TOKEN: ${{ secrets.WORKFLOW_UPDATE_TOKEN }}
+        run: |
+          if [ -z "$WORKFLOW_UPDATE_TOKEN" ]; then
+            echo "ERROR: Add a repository Actions secret named WORKFLOW_UPDATE_TOKEN."
+            echo "The token must have Contents: Read and write, and Workflows: Read and write."
+            exit 1
+          fi
+
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.WORKFLOW_UPDATE_TOKEN }}
 
       - name: Get Supported Stable Releases
         id: releases
