@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       firmware_version:
-        description: "OpenWrt Version (e.g. 25.12.4 / 24.10.x / SNAPSHOT)"
+        description: "OpenWrt Version (latest = latest stable; or enter 25.12.7 / SNAPSHOT)"
         required: true
-        default: "25.12.5"
+        default: "latest"
       lan_ip:
         description: "LAN IP (only for static, e.g. 10.0.0.99)"
         required: true
@@ -50,12 +50,39 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Resolve OpenWrt Version
+        id: resolve_version
+        env:
+          REQUESTED_VERSION: ${{ github.event.inputs.firmware_version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          REQUESTED="${REQUESTED_VERSION//[[:space:]]/}"
+          if [ -z "$REQUESTED" ] || [ "$REQUESTED" = "latest" ]; then
+            echo "Resolving latest stable OpenWrt release from the official repository..."
+            RELEASE_JSON=$(curl -fsSL --retry 3 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              https://api.github.com/repos/openwrt/openwrt/releases/latest)
+            VERSION=$(echo "$RELEASE_JSON" | jq -r '.tag_name | ltrimstr("v")')
+            if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "ERROR: Could not resolve a valid stable release from GitHub"
+              echo "$RELEASE_JSON" | jq -r '.tag_name // "no tag_name"'
+              exit 1
+            fi
+          else
+            VERSION="$REQUESTED"
+          fi
+          echo "Resolved OpenWrt version: $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Print Build Config
         run: |
           echo "===================================="
           echo "OpenWrt x86-64 Build Config"
           echo "===================================="
-          echo "Firmware Version : ${{ github.event.inputs.firmware_version }}"
+          echo "Requested Version: ${{ github.event.inputs.firmware_version }}"
+          echo "Resolved Version : ${{ steps.resolve_version.outputs.version }}"
           echo "RootFS Size      : ${{ github.event.inputs.rootfs_size }} MB"
           echo "IP Mode          : ${{ github.event.inputs.ip_mode }}"
           echo "Include OpenClash: ${{ github.event.inputs.include_openclash }}"
@@ -65,7 +92,7 @@ jobs:
 
       - name: Validate OpenWrt Version
         run: |
-          VERSION="${{ github.event.inputs.firmware_version }}"
+          VERSION="${{ steps.resolve_version.outputs.version }}"
           if [ "$VERSION" = "SNAPSHOT" ]; then
             echo "SNAPSHOT build - APK mode"
             exit 0
@@ -90,7 +117,7 @@ jobs:
 
       - name: Detect Download URL
         run: |
-          VERSION="${{ github.event.inputs.firmware_version }}"
+          VERSION="${{ steps.resolve_version.outputs.version }}"
           if [ "$VERSION" = "SNAPSHOT" ]; then
             echo "TARGET_PATH=https://downloads.openwrt.org/snapshots/targets/x86/64/" >> $GITHUB_ENV
           else
@@ -350,8 +377,8 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: openwrt-${{ github.event.inputs.firmware_version }}
-          name: OpenWrt x86-64 ${{ github.event.inputs.firmware_version }}
+          tag_name: openwrt-${{ steps.resolve_version.outputs.version }}
+          name: OpenWrt x86-64 ${{ steps.resolve_version.outputs.version }}
           files: |
             openwrt/openwrt-imagebuilder-*/bin/targets/x86/64/*generic-ext4-combined-efi.img.gz
             openwrt/openwrt-imagebuilder-*/bin/targets/x86/64/*generic-squashfs-combined-efi.img.gz
