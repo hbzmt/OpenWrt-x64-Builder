@@ -51,12 +51,17 @@ on:
         description: "Include Open-Box (latest official x86_64 release)"
         required: true
         type: boolean
-        default: false
+        default: true
 permissions:
   contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Resolve feature switches once so every step uses identical values.
+      INCLUDE_OPENCLASH: ${{ github.event.inputs.include_openclash || 'false' }}
+      INCLUDE_BXPLUG: ${{ github.event.inputs.include_bxplug || 'true' }}
+      INCLUDE_OPENBOX: ${{ github.event.inputs.include_openbox || 'true' }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -96,9 +101,9 @@ jobs:
           echo "Resolved Version : ${{ steps.resolve_version.outputs.version }}"
           echo "RootFS Size      : ${{ github.event.inputs.rootfs_size || '1024' }} MB"
           echo "IP Mode          : ${{ github.event.inputs.ip_mode || 'static' }}"
-          echo "Include OpenClash: ${{ github.event.inputs.include_openclash || 'false' }}"
-          echo "Include bxplug   : ${{ github.event.inputs.include_bxplug || 'true' }}"
-          echo "Include Open-Box : ${{ github.event.inputs.include_openbox || 'true' }}"
+          echo "Include OpenClash: $INCLUDE_OPENCLASH"
+          echo "Include bxplug   : $INCLUDE_BXPLUG"
+          echo "Include Open-Box : $INCLUDE_OPENBOX"
           echo "===================================="
 
       - name: Validate OpenWrt Version
@@ -156,7 +161,7 @@ jobs:
           ls -lah
 
       - name: Download Latest OpenClash
-        if: ${{ github.event.inputs.include_openclash == 'true' }}
+        if: ${{ env.INCLUDE_OPENCLASH == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -202,7 +207,7 @@ jobs:
           ls -lh "$IB_DIR/packages/"
 
       - name: Download Latest Meta Kernel
-        if: ${{ github.event.inputs.include_openclash == 'true' }}
+        if: ${{ env.INCLUDE_OPENCLASH == 'true' }}
         run: |
           set -e
           echo "===================================="
@@ -253,7 +258,7 @@ jobs:
 
       # ====================== 下载 Open-Box 最新版本 ======================
       - name: Download Latest Open-Box
-        if: ${{ github.event.inputs.include_openbox == 'true' }}
+        if: ${{ env.INCLUDE_OPENBOX == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -306,7 +311,7 @@ jobs:
 
       # ====================== 准备自定义 APK ======================
       - name: Prepare Custom APK Packages
-        if: ${{ github.event.inputs.include_bxplug == 'true' }}
+        if: ${{ env.INCLUDE_BXPLUG == 'true' }}
         run: |
           set -e
           IB_DIR=$(find openwrt -maxdepth 1 -type d -name 'openwrt-imagebuilder-*' | head -n 1)
@@ -365,9 +370,9 @@ jobs:
           cp -r ../../files . 2>/dev/null || echo "No custom files directory found (optional)"
         
           ROOTFS_SIZE="${{ github.event.inputs.rootfs_size || '1024' }}"
-          INCLUDE_OPENCLASH="${{ github.event.inputs.include_openclash || 'false' }}"
-          INCLUDE_BXPLUG="${{ github.event.inputs.include_bxplug || 'true' }}"
-          INCLUDE_OPENBOX="${{ github.event.inputs.include_openbox || 'true' }}"
+          INCLUDE_OPENCLASH="$INCLUDE_OPENCLASH"
+          INCLUDE_BXPLUG="$INCLUDE_BXPLUG"
+          INCLUDE_OPENBOX="$INCLUDE_OPENBOX"
           
           # 这里执行脚本
           chmod +x ../../shell/custom-packages.sh
