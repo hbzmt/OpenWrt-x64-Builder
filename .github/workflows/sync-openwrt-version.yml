@@ -1,0 +1,100 @@
+name: Sync OpenWrt Version Choices
+on:
+  schedule:
+    - cron: "17 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-versions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Get Supported Stable Releases
+        id: releases
+        run: |
+          set -euo pipefail
+          RELEASES_JSON=$(curl -fsSL --retry 3 \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/openwrt/openwrt/releases?per_page=100)
+          VERSIONS=$(echo "$RELEASES_JSON" | jq -r '
+            [.[] | select(.draft == false and .prerelease == false)
+             | .tag_name | sub("^v"; "")
+             | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))
+             | select((split(".")[0] | tonumber) >= 25)]
+            | unique | .[:10][]')
+          if [ -z "$VERSIONS" ]; then
+            echo "ERROR: No supported stable OpenWrt 25+ releases found"
+            exit 1
+          fi
+          LATEST=$(printf '%s\\n' "$VERSIONS" | head -n 1)
+          {
+            printf '%s\\n' "$VERSIONS"
+            printf '%s\\n' "SNAPSHOT"
+          } > /tmp/openwrt-version-options.txt
+          echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
+          echo "Available versions:"
+          cat /tmp/openwrt-version-options.txt
+
+      - name: Update Build Workflow Dropdown
+        env:
+          LATEST: ${{ steps.releases.outputs.latest }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          path = Path(".github/workflows/build.yml")
+          lines = path.read_text().splitlines()
+          start = [i for i, line in enumerate(lines) if line == "      firmware_version:"]
+          if len(start) != 1:
+              raise SystemExit("Expected exactly one firmware_version input")
+          start = start[0]
+          end = next(
+              (i for i in range(start + 1, len(lines))
+               if lines[i].startswith("      ") and not lines[i].startswith("        ")),
+              len(lines)
+          )
+
+          versions = Path("/tmp/openwrt-version-options.txt").read_text().splitlines()
+          if not versions or versions[-1] != "SNAPSHOT":
+              raise SystemExit("Version options are incomplete")
+          latest = os.environ["LATEST"]
+          if latest not in versions:
+              raise SystemExit("Latest stable version is missing from dropdown options")
+
+          block = [
+              "      firmware_version:",
+              '        description: "Select OpenWrt stable release (25+), or SNAPSHOT"',
+              "        required: true",
+              f'        default: "{latest}"',
+              "        type: choice",
+              "        options:",
+          ] + [f'          - "{version}"' for version in versions]
+
+          new_lines = lines[:start] + block + lines[end:]
+          content = "\\n".join(new_lines) + "\\n"
+          if path.read_text() != content:
+              path.write_text(content)
+              print(f"Updated dropdown; default version: {latest}")
+          else:
+              print("Dropdown is already up to date")
+          PY
+
+      - name: Commit Updated Dropdown
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- .github/workflows/build.yml; then
+            echo "Version dropdown is already current; no commit needed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/workflows/build.yml
+          git commit -m "chore: sync OpenWrt version dropdown"
+          git push
