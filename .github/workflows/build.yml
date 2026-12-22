@@ -446,6 +446,30 @@ jobs:
           fi
           "$APK_BIN" --version
 
+          # ImageBuilder 25.12 enables APK signature checking. Its local package
+          # index must be signed with the same local key that ImageBuilder trusts.
+          # Create that key pair now so the pre-generated index is trusted during
+          # package installation; make image will reuse these exact key files.
+          APK_KEYS_DIR="$PWD/keys"
+          APK_SIGN_KEY="$APK_KEYS_DIR/local-private-key.pem"
+          APK_SIGN_PUB="$APK_KEYS_DIR/local-public-key.pem"
+          mkdir -p "$APK_KEYS_DIR"
+          OPENSSL_BIN="$PWD/staging_dir/host/bin/openssl"
+          if [ ! -x "$OPENSSL_BIN" ]; then
+            OPENSSL_BIN="$(command -v openssl)"
+          fi
+          if [ ! -s "$APK_SIGN_KEY" ] || [ ! -s "$APK_SIGN_PUB" ]; then
+            echo "Generating ImageBuilder-compatible local APK signing keys..."
+            "$OPENSSL_BIN" ecparam -name prime256v1 -genkey -noout -out "$APK_SIGN_KEY"
+            sed -i '1s/^/untrusted comment: Local build key\\n/' "$APK_SIGN_KEY"
+            "$OPENSSL_BIN" ec -in "$APK_SIGN_KEY" -pubout > "$APK_SIGN_PUB"
+            sed -i '1s/^/untrusted comment: Local build key\\n/' "$APK_SIGN_PUB"
+          fi
+          test -s "$APK_SIGN_KEY"
+          test -s "$APK_SIGN_PUB"
+          echo "Local APK signing key pair is ready:"
+          ls -l "$APK_SIGN_KEY" "$APK_SIGN_PUB"
+
           # Validate each APK separately before building the combined local index.
           for APK_FILE in "${APK_FILES[@]}"; do
             echo "===== APK index preflight: $(basename "$APK_FILE") ====="
@@ -455,7 +479,7 @@ jobs:
           done
           rm -f "$RUNNER_TEMP/apk-preflight.adb"
 
-          "$APK_BIN" mkndx --allow-untrusted --output "$PKG_DIR/packages.adb" "${APK_FILES[@]}"
+          "$APK_BIN" mkndx --keys-dir "$APK_KEYS_DIR" --sign "$APK_SIGN_KEY" --allow-untrusted --output "$PKG_DIR/packages.adb" "${APK_FILES[@]}"
           if [ ! -s "$PKG_DIR/packages.adb" ]; then
             echo "ERROR: Local APK index generation failed or produced an empty packages.adb"
             exit 1
