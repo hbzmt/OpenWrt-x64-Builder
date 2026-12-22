@@ -288,17 +288,21 @@ jobs:
           echo "Open-Box Version: $VERSION"
           echo "Package: $FILE"
 
-          curl -fL --retry 3 "$URL" -o "$IB_DIR/packages/$FILE"
+          # Normalize the release asset filename to the APK repository convention.
+          PACKAGE_VERSION="${VERSION#v}"
+          PACKAGE_FILE="open-box-${PACKAGE_VERSION}.apk"
+          curl -fL --retry 3 "$URL" -o "$IB_DIR/packages/$PACKAGE_FILE"
           curl -fL --retry 3 "$CHECKSUM_URL" -o "/tmp/$CHECKSUM_FILE"
           EXPECTED_SHA=$(awk '{print $1}' "/tmp/$CHECKSUM_FILE")
-          ACTUAL_SHA=$(sha256sum "$IB_DIR/packages/$FILE" | awk '{print $1}')
+          ACTUAL_SHA=$(sha256sum "$IB_DIR/packages/$PACKAGE_FILE" | awk '{print $1}')
           if [ -z "$EXPECTED_SHA" ] || [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
             echo "ERROR: Open-Box SHA256 verification failed"
             exit 1
           fi
 
           echo "Open-Box package downloaded and SHA256 verified"
-          ls -lh "$IB_DIR/packages/$FILE"
+          echo "Repository package filename: $PACKAGE_FILE"
+          ls -lh "$IB_DIR/packages/$PACKAGE_FILE"
 
       # ====================== 准备自定义 APK ======================
       - name: Prepare Custom APK Packages
@@ -395,7 +399,17 @@ jobs:
           fi
           echo "Using APK tool: $APK_BIN"
           "$APK_BIN" --version
-          "$APK_BIN" mkndx --allow-untrusted --output "$PKG_DIR/packages.adb" "$PKG_DIR"/*.apk
+
+          # Validate each APK separately before building the combined local index.
+          for APK_FILE in "${APK_FILES[@]}"; do
+            echo "===== APK index preflight: $(basename "$APK_FILE") ====="
+            rm -f "$RUNNER_TEMP/apk-preflight.adb"
+            "$APK_BIN" mkndx --allow-untrusted --output "$RUNNER_TEMP/apk-preflight.adb" "$APK_FILE"
+            test -s "$RUNNER_TEMP/apk-preflight.adb"
+          done
+          rm -f "$RUNNER_TEMP/apk-preflight.adb"
+
+          "$APK_BIN" mkndx --allow-untrusted --output "$PKG_DIR/packages.adb" "${APK_FILES[@]}"
           if [ ! -s "$PKG_DIR/packages.adb" ]; then
             echo "ERROR: Local APK index generation failed or produced an empty packages.adb"
             exit 1
