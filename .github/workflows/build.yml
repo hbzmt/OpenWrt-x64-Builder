@@ -355,7 +355,10 @@ jobs:
           done
 
           echo "===== Unified custom APK staging complete ====="
-          ls -lh "${CUSTOM_APKS[@]/#/}" "$IB_DIR/packages/"*.apk
+          echo "===== Source APK files ====="
+          printf '%s\\n' "${CUSTOM_APKS[@]}"
+          echo "===== ImageBuilder APK repository ====="
+          ls -lh "$IB_DIR/packages/"*.apk
       # ====================== IP 配置 ======================
       - name: Generate network config (IP UI)
         run: |
