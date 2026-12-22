@@ -3,9 +3,19 @@ on:
   workflow_dispatch:
     inputs:
       firmware_version:
-        description: "OpenWrt Version (latest = latest stable; or enter 25.12.7 / SNAPSHOT)"
+        description: "OpenWrt stable release (25+); select SNAPSHOT for development"
         required: true
-        default: "latest"
+        default: "25.12.7"
+        type: choice
+        options:
+          - "25.12.7"
+          - "25.12.6"
+          - "25.12.5"
+          - "25.12.4"
+          - "25.12.3"
+          - "25.12.2"
+          - "25.12.1"
+          - "SNAPSHOT"
       lan_ip:
         description: "LAN IP (only for static, e.g. 10.0.0.99)"
         required: true
