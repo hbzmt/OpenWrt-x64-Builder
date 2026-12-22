@@ -26,7 +26,7 @@ jobs:
              | .tag_name | sub("^v"; "")
              | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))
              | select((split(".")[0] | tonumber) >= 25)]
-            | unique | .[:10][]')
+            | .[:10][]')
           if [ -z "$VERSIONS" ]; then
             echo "ERROR: No supported stable OpenWrt 25+ releases found"
             exit 1
