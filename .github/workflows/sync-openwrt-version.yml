@@ -31,10 +31,10 @@ jobs:
             echo "ERROR: No supported stable OpenWrt 25+ releases found"
             exit 1
           fi
-          LATEST=$(printf '%s\\n' "$VERSIONS" | head -n 1)
+          LATEST=$(printf '%s\n' "$VERSIONS" | head -n 1)
           {
-            printf '%s\\n' "$VERSIONS"
-            printf '%s\\n' "SNAPSHOT"
+            printf '%s\n' "$VERSIONS"
+            printf '%s\n' "SNAPSHOT"
           } > /tmp/openwrt-version-options.txt
           echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
           echo "Available versions:"
