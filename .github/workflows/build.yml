@@ -461,9 +461,9 @@ jobs:
           if [ ! -s "$APK_SIGN_KEY" ] || [ ! -s "$APK_SIGN_PUB" ]; then
             echo "Generating ImageBuilder-compatible local APK signing keys..."
             "$OPENSSL_BIN" ecparam -name prime256v1 -genkey -noout -out "$APK_SIGN_KEY"
-            sed -i '1s/^/untrusted comment: Local build key\\n/' "$APK_SIGN_KEY"
+            sed -i '1s/^/untrusted comment: Local build key\n/' "$APK_SIGN_KEY"
             "$OPENSSL_BIN" ec -in "$APK_SIGN_KEY" -pubout > "$APK_SIGN_PUB"
-            sed -i '1s/^/untrusted comment: Local build key\\n/' "$APK_SIGN_PUB"
+            sed -i '1s/^/untrusted comment: Local build key\n/' "$APK_SIGN_PUB"
           fi
           test -s "$APK_SIGN_KEY"
           test -s "$APK_SIGN_PUB"
