@@ -36,13 +36,13 @@ fi
 # 根据开关决定是否加入 Open-Box
 if [ "$INCLUDE_OPENBOX" = "true" ]; then
   echo ">>> Including Open-Box and required system dependencies"
-  CUSTOM_PACKAGES="$CUSTOM_PACKAGES \\
-open-box \\
-kmod-tun \\
-kmod-nft-queue \\
-kmod-nft-nat \\
-kmod-veth \\
-ip-full \\
+  CUSTOM_PACKAGES="$CUSTOM_PACKAGES \
+open-box \
+kmod-tun \
+kmod-nft-queue \
+kmod-nft-nat \
+kmod-veth \
+ip-full \
 ca-bundle"
 else
   echo ">>> Skipping Open-Box"
