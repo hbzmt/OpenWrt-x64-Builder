@@ -408,7 +408,7 @@ jobs:
           # ImageBuilder 的 APK 包装命令会预先读取本地 packages.adb。
           # 先用 ImageBuilder 自带的 apk 工具直接生成有效索引，避免索引尚不存在时
           # 被包装命令反复读取并导致 mkndx 失败（上游 Makefile 会隐藏该错误）。
-          APK_BIN=$(find "$PWD/staging_dir" -type f -name apk -perm -u+x -print -quit)
+          APK_BIN=$(find "$PWD/staging_dir" -name apk -executable -print -quit)
           if [ -z "$APK_BIN" ]; then
             echo "ERROR: ImageBuilder bundled apk executable not found"
             find "$PWD/staging_dir" -maxdepth 5 -type f -name 'apk*' -print || true
