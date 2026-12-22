@@ -1,8 +1,5 @@
 name: OpenWrt x86-64 Builder
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       firmware_version:
