@@ -311,13 +311,16 @@ jobs:
             exit 1
           fi
           mkdir -p "$IB_DIR/packages"
-          # 检查并复制自定义 APK
-          if [ ! -f packages/bxplug-2.0.12-x86_64.apk ]; then
-            echo "ERROR: bxplug APK not found!"
+          # 不再绑定 bxplug 的具体版本号；复制目录内所有 APK，
+          # 后续根据 APK 内部元数据自动规范化为“包名-版本.apk”。
+          shopt -s nullglob
+          CUSTOM_APKS=(packages/*.apk)
+          if [ ${#CUSTOM_APKS[@]} -eq 0 ]; then
+            echo "ERROR: No custom APK files found in packages/"
             exit 1
           fi
-          cp packages/bxplug-2.0.12-x86_64.apk "$IB_DIR/packages/bxplug-2.0.12.apk"
-          echo "===== Custom APK ready ====="
+          cp "${CUSTOM_APKS[@]}" "$IB_DIR/packages/"
+          echo "===== Custom APK files copied ====="
           ls -lh "$IB_DIR/packages/"*.apk
 
       # ====================== IP 配置 ======================
@@ -369,6 +372,58 @@ jobs:
           export INCLUDE_OPENBOX
           source ../../shell/custom-packages.sh
           echo "CUSTOM_PACKAGES=$CUSTOM_PACKAGES"
+
+          # OpenWrt 25.12+ 使用 APK v3 本地索引。
+          # 统一从 APK 内部 .PKGINFO 读取真实包名/版本，避免上游文件名变化影响编译。
+          PKG_DIR="$PWD/packages"
+          shopt -s nullglob
+          APK_FILES=("$PKG_DIR"/*.apk)
+          if [ ${#APK_FILES[@]} -eq 0 ]; then
+            echo "ERROR: No APK packages found in $PKG_DIR"
+            exit 1
+          fi
+
+          for APK_FILE in "${APK_FILES[@]}"; do
+            PKGINFO=$(tar -xOf "$APK_FILE" .PKGINFO 2>/dev/null) || {
+              echo "ERROR: Cannot read .PKGINFO from $APK_FILE"
+              exit 1
+            }
+            PKG_NAME=$(printf '%s\\n' "$PKGINFO" | awk -F ' = ' '$1 == "pkgname" {print $2; exit}')
+            PKG_VERSION=$(printf '%s\\n' "$PKGINFO" | awk -F ' = ' '$1 == "pkgver" {print $2; exit}')
+            if [ -z "$PKG_NAME" ] || [ -z "$PKG_VERSION" ]; then
+              echo "ERROR: Missing pkgname/pkgver metadata in $APK_FILE"
+              exit 1
+            fi
+            CANONICAL="$PKG_DIR/$PKG_NAME-$PKG_VERSION.apk"
+            if [ "$APK_FILE" != "$CANONICAL" ]; then
+              if [ -e "$CANONICAL" ]; then
+                echo "ERROR: Duplicate APK package/version: $CANONICAL"
+                exit 1
+              fi
+              echo "Normalizing $(basename "$APK_FILE") -> $(basename "$CANONICAL")"
+              mv "$APK_FILE" "$CANONICAL"
+            fi
+          done
+
+          # ImageBuilder 的 APK 包装命令会预先读取本地 packages.adb。
+          # 先用 ImageBuilder 自带的 apk 工具直接生成有效索引，避免索引尚不存在时
+          # 被包装命令反复读取并导致 mkndx 失败（上游 Makefile 会隐藏该错误）。
+          APK_BIN=$(find "$PWD/staging_dir" -name apk -executable -print -quit)
+          if [ -z "$APK_BIN" ]; then
+            echo "ERROR: ImageBuilder bundled apk executable not found"
+            find "$PWD/staging_dir" -maxdepth 5 -type f -name 'apk*' -print || true
+            exit 1
+          fi
+          echo "Using APK tool: $APK_BIN"
+          "$APK_BIN" --version
+          "$APK_BIN" mkndx --allow-untrusted --output "$PKG_DIR/packages.adb" "$PKG_DIR"/*.apk
+          if [ ! -s "$PKG_DIR/packages.adb" ]; then
+            echo "ERROR: Local APK index generation failed or produced an empty packages.adb"
+            exit 1
+          fi
+          echo "Local APK index generated:"
+          ls -lh "$PKG_DIR/packages.adb"
+          echo "Indexed package files: ${#APK_FILES[@]}"
           echo "Starting build with ROOTFS_PARTSIZE=$ROOTFS_SIZE ..."
           make image \
             PROFILE="generic" \
