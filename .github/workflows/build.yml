@@ -430,7 +430,20 @@ jobs:
           "$NEW_APK_BIN" --version
           cp "$NEW_APK_BIN" "$APK_BIN"
           chmod 755 "$APK_BIN"
+
+          # apk-tools is dynamically linked against libapk.so. Keep the
+          # freshly built library directory in the environment for both the
+          # preflight index generation and ImageBuilder's later make image.
+          APK_LIB_DIR="$(dirname "$NEW_APK_BIN")"
+          export LD_LIBRARY_PATH="$APK_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           echo "Using APK tool: $APK_BIN"
+          echo "Using apk-tools shared libraries from: $APK_LIB_DIR"
+          echo "===== APK dynamic dependency check ====="
+          ldd "$APK_BIN" | tee "$RUNNER_TEMP/apk-ldd.txt"
+          if grep -q "not found" "$RUNNER_TEMP/apk-ldd.txt"; then
+            echo "ERROR: apk-tools has unresolved shared-library dependencies"
+            exit 1
+          fi
           "$APK_BIN" --version
 
           # Validate each APK separately before building the combined local index.
