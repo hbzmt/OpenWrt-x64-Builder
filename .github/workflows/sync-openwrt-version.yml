@@ -78,7 +78,7 @@ jobs:
           ] + [f'          - "{version}"' for version in versions]
 
           new_lines = lines[:start] + block + lines[end:]
-          content = "\\n".join(new_lines) + "\\n"
+          content = "\n".join(new_lines) + "\n"
           if path.read_text() != content:
               path.write_text(content)
               print(f"Updated dropdown; default version: {latest}")
