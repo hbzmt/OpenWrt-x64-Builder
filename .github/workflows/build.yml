@@ -274,8 +274,8 @@ jobs:
             https://api.github.com/repos/liandu2024/Open-Box/releases/latest)
 
           VERSION=$(echo "$RELEASE_JSON" | jq -r '.tag_name')
-          ASSET=$(echo "$RELEASE_JSON" | jq -c '[.assets[] | select(.name | test("^open-box-v[0-9][^/]*-openwrt-x64\\.apk$"))][0] // empty')
-          CHECKSUM_ASSET=$(echo "$RELEASE_JSON" | jq -c '[.assets[] | select(.name | test("^open-box-v[0-9][^/]*-openwrt-x64\\.apk\\.sha256$"))][0] // empty')
+          ASSET=$(echo "$RELEASE_JSON" | jq -c '[.assets[] | select(.name | test("^open-box-v[0-9][^/]*-openwrt-x64\.apk$"))][0] // empty')
+          CHECKSUM_ASSET=$(echo "$RELEASE_JSON" | jq -c '[.assets[] | select(.name | test("^open-box-v[0-9][^/]*-openwrt-x64\.apk\\.sha256$"))][0] // empty')
           if [ -z "$ASSET" ] || [ -z "$CHECKSUM_ASSET" ]; then
             echo "ERROR: Open-Box x86_64 APK or SHA256 file not found in latest release: $VERSION"
             exit 1
@@ -339,10 +339,10 @@ jobs:
 
           for APK_FILE in "${CUSTOM_APKS[@]}"; do
             APK_NAME=$(basename "$APK_FILE")
-            if [[ "$APK_NAME" =~ ^bxplug-(.+)-x86_64\\.apk$ ]]; then
+            if [[ "$APK_NAME" =~ ^bxplug-(.+)-x86_64\.apk$ ]]; then
               PACKAGE_VERSION="${BASH_REMATCH[1]}"
               PACKAGE_FILE="bxplug-${PACKAGE_VERSION}.apk"
-            elif [[ "$APK_NAME" =~ ^open-box-(.+)-r0\\.apk$ ]]; then
+            elif [[ "$APK_NAME" =~ ^open-box-(.+)-r0\.apk$ ]]; then
               PACKAGE_VERSION="${BASH_REMATCH[1]}"
               PACKAGE_FILE="open-box-${PACKAGE_VERSION}-r0.apk"
             else
@@ -356,7 +356,7 @@ jobs:
 
           echo "===== Unified custom APK staging complete ====="
           echo "===== Source APK files ====="
-          printf '%s\\n' "${CUSTOM_APKS[@]}"
+          printf '%s\n' "${CUSTOM_APKS[@]}"
           echo "===== ImageBuilder APK repository ====="
           ls -lh "$IB_DIR/packages/"*.apk
       # ====================== IP 配置 ======================
