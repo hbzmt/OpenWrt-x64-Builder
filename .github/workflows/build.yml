@@ -295,7 +295,7 @@ jobs:
 
           # Normalize the release asset filename to the APK repository convention.
           PACKAGE_VERSION="${VERSION#v}"
-          PACKAGE_FILE="open-box-${PACKAGE_VERSION}.apk"
+          PACKAGE_FILE="open-box-${PACKAGE_VERSION}-r0.apk"
           curl -fL --retry 3 "$URL" -o "$IB_DIR/packages/$PACKAGE_FILE"
           curl -fL --retry 3 "$CHECKSUM_URL" -o "/tmp/$CHECKSUM_FILE"
           EXPECTED_SHA=$(awk '{print $1}' "/tmp/$CHECKSUM_FILE")
@@ -328,8 +328,18 @@ jobs:
             echo "ERROR: No custom APK files found in packages/"
             exit 1
           fi
-          cp "${CUSTOM_APKS[@]}" "$IB_DIR/packages/"
-          echo "===== Custom APK files copied ====="
+          for APK_FILE in "${CUSTOM_APKS[@]}"; do
+            APK_NAME=$(basename "$APK_FILE")
+            if [[ "$APK_NAME" =~ ^bxplug-(.+)-x86_64\.apk$ ]]; then
+              PACKAGE_VERSION="${BASH_REMATCH[1]}"
+              PACKAGE_FILE="bxplug-${PACKAGE_VERSION}.apk"
+              cp "$APK_FILE" "$IB_DIR/packages/$PACKAGE_FILE"
+              echo "Normalized bxplug filename: $APK_NAME -> $PACKAGE_FILE"
+            else
+              cp "$APK_FILE" "$IB_DIR/packages/$APK_NAME"
+            fi
+          done
+          echo "===== Custom APK files copied with canonical package filenames ====="
           ls -lh "$IB_DIR/packages/"*.apk
 
       # ====================== IP 配置 ======================
