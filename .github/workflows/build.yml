@@ -374,7 +374,8 @@ jobs:
           echo "CUSTOM_PACKAGES=$CUSTOM_PACKAGES"
 
           # OpenWrt 25.12+ 使用 APK v3 本地索引。
-          # 统一从 APK 内部 .PKGINFO 读取真实包名/版本，避免上游文件名变化影响编译。
+          # APK 包名和版本以包内元数据为准，索引工具不依赖文件名；
+          # 因此保留官方依赖包及第三方 APK 的原始文件名，不再用 tar 逐个改名。
           PKG_DIR="$PWD/packages"
           shopt -s nullglob
           APK_FILES=("$PKG_DIR"/*.apk)
@@ -382,28 +383,6 @@ jobs:
             echo "ERROR: No APK packages found in $PKG_DIR"
             exit 1
           fi
-
-          for APK_FILE in "${APK_FILES[@]}"; do
-            PKGINFO=$(tar -xOf "$APK_FILE" .PKGINFO 2>/dev/null) || {
-              echo "ERROR: Cannot read .PKGINFO from $APK_FILE"
-              exit 1
-            }
-            PKG_NAME=$(printf '%s\\n' "$PKGINFO" | awk -F ' = ' '$1 == "pkgname" {print $2; exit}')
-            PKG_VERSION=$(printf '%s\\n' "$PKGINFO" | awk -F ' = ' '$1 == "pkgver" {print $2; exit}')
-            if [ -z "$PKG_NAME" ] || [ -z "$PKG_VERSION" ]; then
-              echo "ERROR: Missing pkgname/pkgver metadata in $APK_FILE"
-              exit 1
-            fi
-            CANONICAL="$PKG_DIR/$PKG_NAME-$PKG_VERSION.apk"
-            if [ "$APK_FILE" != "$CANONICAL" ]; then
-              if [ -e "$CANONICAL" ]; then
-                echo "ERROR: Duplicate APK package/version: $CANONICAL"
-                exit 1
-              fi
-              echo "Normalizing $(basename "$APK_FILE") -> $(basename "$CANONICAL")"
-              mv "$APK_FILE" "$CANONICAL"
-            fi
-          done
 
           # ImageBuilder 的 APK 包装命令会预先读取本地 packages.adb。
           # 先用 ImageBuilder 自带的 apk 工具直接生成有效索引，避免索引尚不存在时
