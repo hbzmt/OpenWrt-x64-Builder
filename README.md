@@ -37,21 +37,21 @@
 
 | 组件 | 集成内容 | 默认状态 |
 | --- | --- | --- |
-| bxplug | BeeconMiNi bxplug 插件 | 开启 |
+| bxplug | BeeconMini AP 管理软件 | 开启 |
 | Open-Box | Open-Box x86_64 官方 APK 最新版本 | 开启 |
 | OpenClash | luci-app-openclash 与 Meta 内核 | 关闭 |
 
-- **bxplug**：构建时获取对应的 x86_64 APK，并纳入固件本地软件包索引。
+- **bxplug**：BeeconMini 公司的 AP 管理软件，主要用于管理和维护 BeeconMini 品牌的无线 AP。该组件并非通用型无线控制器软件，不适用于大多数普通用户；只有在使用 BeeconMini 品牌 AP、确实需要对应管理功能时，才建议开启。构建所用 APK 由 BeeconMini 公司直接提供，并非来自公开的第三方代码仓库。
 - **Open-Box**：自动获取官方最新 Release 中的 x86_64 APK 和 SHA256 校验文件，下载后执行完整性校验，再加入固件。
 - **OpenClash**：启用后自动获取 luci-app-openclash APK，并集成官方 Meta 内核；关闭时不会执行相关下载和集成步骤。
 
-可根据实际用途组合选择。未启用的组件不会被加入本次固件。
+可根据实际用途组合选择。未启用的组件不会被加入本次固件。若没有 BeeconMini 品牌 AP，请关闭 bxplug 选项，避免集成不需要的软件。
 
 ### 4. APK 软件包处理与完整性校验
 
 针对 OpenWrt 25.12+ 的 APK 软件包体系，项目对自定义组件采用统一的本地暂存流程：
 
-1. 下载启用的组件 APK 到仓库工作目录中的 `packages/`。
+1. 下载或准备启用的组件 APK 到仓库工作目录中的 `packages/`。
 2. 对 Open-Box 官方 APK 执行 SHA256 校验。
 3. 将 bxplug 与 Open-Box APK 统一整理并复制到 ImageBuilder 的本地软件包目录。
 4. 按 APK 仓库要求规范化软件包文件名。
@@ -75,20 +75,20 @@
 1. 打开 [Actions - OpenWrt x86-64 Builder](../../actions/workflows/build.yml)。
 2. 选择 **Run workflow**。
 3. 按实际需求选择 OpenWrt 版本，填写 LAN 网络参数和 RootFS 大小。
-4. 设置 bxplug、Open-Box、OpenClash 三个组件开关。
+4. 根据实际需要设置 bxplug、Open-Box、OpenClash 三个组件开关。没有 BeeconMini 品牌 AP 时，请关闭 bxplug。
 5. 启动工作流，等待构建完成。
 6. 进入本次运行详情，在 **Artifacts** 区域下载 `openwrt-x86-64-firmware`；也可以查看对应的 [Releases](../../releases)。
 
 ## 构建参数建议
 
-如果希望构建包含 bxplug 和 Open-Box 的常用固件，可使用以下组合：
+如果希望构建包含 Open-Box 的常用固件，可参考以下设置：
 
 - OpenWrt：选择当前需要的 25.12 稳定版本。
 - IP Mode：按实际网络选择 static 或 dhcp。
 - LAN IP / Gateway / DNS：填写目标网络中的真实参数。
 - RootFS Size：按设备存储容量和后续软件安装需求设置。
-- bxplug：开启。
-- Open-Box：开启。
+- bxplug：仅在使用 BeeconMini 品牌 AP 且需要其管理软件时开启；其他情况建议关闭。
+- Open-Box：按需开启。
 - OpenClash：根据需要决定；不使用时保持关闭。
 
 ## 注意事项
@@ -104,10 +104,23 @@
 
 - [OpenWrt](https://openwrt.org/)
 - [OpenWrt ImageBuilder](https://openwrt.org/docs/guide-user/additional-software/imagebuilder)
-- [bxplug](https://github.com/hbzmt/bxplug)
 - [Open-Box](https://github.com/liandu2024/Open-Box)
 - [OpenClash](https://github.com/vernesong/OpenClash)
 
+## 致谢
+
+本项目的实现离不开 OpenWrt 及相关开源项目作者和社区的工作，在此向所有相关开发者和贡献者表示感谢。
+
+**特别感谢 Open-Box 作者**持续开发和维护这款优秀的软件，并提供 x86_64 版本及相应发布资源，使本项目能够方便地将 Open-Box 集成到 OpenWrt 固件中。
+
+同时感谢 BeeconMini 公司提供 bxplug APK，以及所有为本项目提供帮助、反馈和建议的朋友。
+
+## 欢迎参与
+
+本项目以分享和交流为目的，欢迎大家 **Fork 本仓库**，根据自己的设备、网络环境和使用需求进行修改、定制与改进。也欢迎提交 Issue 反馈问题，或通过 Pull Request 分享优化建议和功能改进。
+
+希望这个项目能为有需要的朋友提供一点便利。
+
 ---
 
-本项目为个人维护的自动化构建工具，与 OpenWrt 及上述第三方组件项目的官方团队无隶属或背书关系。
+本项目为个人维护的自动化构建工具，与 OpenWrt 及上述第三方组件项目的官方团队无隶属或背书关系。第三方软件的版权、许可及相关权利归其各自权利人所有。
