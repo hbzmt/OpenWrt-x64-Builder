@@ -266,12 +266,7 @@ jobs:
           echo "===================================="
           echo "Downloading latest official Open-Box for OpenWrt 25+ / x86_64"
           echo "===================================="
-          IB_DIR=$(find openwrt -maxdepth 1 -type d -name 'openwrt-imagebuilder-*' | head -n 1)
-          if [ -z "$IB_DIR" ]; then
-            echo "ERROR: ImageBuilder directory not found"
-            exit 1
-          fi
-          mkdir -p "$IB_DIR/packages"
+          mkdir -p packages
 
           RELEASE_JSON=$(curl -fsSL --retry 3 \
             -H "Authorization: Bearer $GH_TOKEN" \
@@ -293,55 +288,74 @@ jobs:
           echo "Open-Box Version: $VERSION"
           echo "Package: $FILE"
 
-          # Normalize the release asset filename to the APK repository convention.
+          # Stage the downloaded APK in the same repository directory as bxplug.
+          # The preparation step below copies both packages into ImageBuilder.
           PACKAGE_VERSION="${VERSION#v}"
           PACKAGE_FILE="open-box-${PACKAGE_VERSION}-r0.apk"
-          curl -fL --retry 3 "$URL" -o "$IB_DIR/packages/$PACKAGE_FILE"
+          curl -fL --retry 3 "$URL" -o "packages/$PACKAGE_FILE"
           curl -fL --retry 3 "$CHECKSUM_URL" -o "/tmp/$CHECKSUM_FILE"
           EXPECTED_SHA=$(awk '{print $1}' "/tmp/$CHECKSUM_FILE")
-          ACTUAL_SHA=$(sha256sum "$IB_DIR/packages/$PACKAGE_FILE" | awk '{print $1}')
+          ACTUAL_SHA=$(sha256sum "packages/$PACKAGE_FILE" | awk '{print $1}')
           if [ -z "$EXPECTED_SHA" ] || [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
             echo "ERROR: Open-Box SHA256 verification failed"
             exit 1
           fi
 
-          echo "Open-Box package downloaded and SHA256 verified"
+          echo "Open-Box package downloaded to local packages/ and SHA256 verified"
           echo "Repository package filename: $PACKAGE_FILE"
-          ls -lh "$IB_DIR/packages/$PACKAGE_FILE"
+          ls -lh "packages/$PACKAGE_FILE"
 
       # ====================== 准备自定义 APK ======================
       - name: Prepare Custom APK Packages
-        if: ${{ env.INCLUDE_BXPLUG == 'true' }}
+        if: ${{ env.INCLUDE_BXPLUG == 'true' || env.INCLUDE_OPENBOX == 'true' }}
         run: |
-          set -e
+          set -euo pipefail
           IB_DIR=$(find openwrt -maxdepth 1 -type d -name 'openwrt-imagebuilder-*' | head -n 1)
           if [ -z "$IB_DIR" ]; then
             echo "ERROR: ImageBuilder directory not found"
             exit 1
           fi
           mkdir -p "$IB_DIR/packages"
-          # 不再绑定 bxplug 的具体版本号；复制目录内所有 APK，
-          # 后续根据 APK 内部元数据自动规范化为“包名-版本.apk”。
-          shopt -s nullglob
-          CUSTOM_APKS=(packages/*.apk)
-          if [ ${#CUSTOM_APKS[@]} -eq 0 ]; then
-            echo "ERROR: No custom APK files found in packages/"
-            exit 1
+
+          # Collect only packages enabled for this build. Both plugins are staged
+          # in the repository's packages/ directory and copied through this one path.
+          CUSTOM_APKS=()
+          if [ "$INCLUDE_BXPLUG" = "true" ]; then
+            BXPLUG_APKS=(packages/bxplug-*-x86_64.apk)
+            if [ ! -e "${BXPLUG_APKS[0]}" ]; then
+              echo "ERROR: bxplug is enabled but no packages/bxplug-*-x86_64.apk was found"
+              exit 1
+            fi
+            CUSTOM_APKS+=("${BXPLUG_APKS[@]}")
           fi
+          if [ "$INCLUDE_OPENBOX" = "true" ]; then
+            OPENBOX_APKS=(packages/open-box-*-r0.apk)
+            if [ ! -e "${OPENBOX_APKS[0]}" ]; then
+              echo "ERROR: Open-Box is enabled but no packages/open-box-*-r0.apk was found"
+              exit 1
+            fi
+            CUSTOM_APKS+=("${OPENBOX_APKS[@]}")
+          fi
+
           for APK_FILE in "${CUSTOM_APKS[@]}"; do
             APK_NAME=$(basename "$APK_FILE")
-            if [[ "$APK_NAME" =~ ^bxplug-(.+)-x86_64\.apk$ ]]; then
+            if [[ "$APK_NAME" =~ ^bxplug-(.+)-x86_64\\.apk$ ]]; then
               PACKAGE_VERSION="${BASH_REMATCH[1]}"
               PACKAGE_FILE="bxplug-${PACKAGE_VERSION}.apk"
-              cp "$APK_FILE" "$IB_DIR/packages/$PACKAGE_FILE"
-              echo "Normalized bxplug filename: $APK_NAME -> $PACKAGE_FILE"
+            elif [[ "$APK_NAME" =~ ^open-box-(.+)-r0\\.apk$ ]]; then
+              PACKAGE_VERSION="${BASH_REMATCH[1]}"
+              PACKAGE_FILE="open-box-${PACKAGE_VERSION}-r0.apk"
             else
-              cp "$APK_FILE" "$IB_DIR/packages/$APK_NAME"
+              echo "ERROR: Unsupported custom APK filename: $APK_NAME"
+              exit 1
             fi
-          done
-          echo "===== Custom APK files copied with canonical package filenames ====="
-          ls -lh "$IB_DIR/packages/"*.apk
 
+            cp "$APK_FILE" "$IB_DIR/packages/$PACKAGE_FILE"
+            echo "Staged custom APK: $APK_NAME -> $IB_DIR/packages/$PACKAGE_FILE"
+          done
+
+          echo "===== Unified custom APK staging complete ====="
+          ls -lh "${CUSTOM_APKS[@]/#/}" "$IB_DIR/packages/"*.apk
       # ====================== IP 配置 ======================
       - name: Generate network config (IP UI)
         run: |
@@ -393,8 +407,8 @@ jobs:
           echo "CUSTOM_PACKAGES=$CUSTOM_PACKAGES"
 
           # OpenWrt 25.12+ 使用 APK v3 本地索引。
-          # APK 包名和版本以包内元数据为准，索引工具不依赖文件名；
-          # 因此保留官方依赖包及第三方 APK 的原始文件名，不再用 tar 逐个改名。
+          # apk mkndx 要求文件名符合“包名-版本.apk”规范；
+          # bxplug / Open-Box 已在统一准备步骤中规范化文件名。
           PKG_DIR="$PWD/packages"
           shopt -s nullglob
           APK_FILES=("$PKG_DIR"/*.apk)
