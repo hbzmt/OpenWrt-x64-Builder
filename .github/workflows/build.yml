@@ -41,7 +41,7 @@ on:
         description: "Include OpenClash (Meta kernel + luci-app-openclash)"
         required: true
         type: boolean
-        default: true
+        default: false
       include_bxplug:
         description: "Include bxplug"
         required: true
