@@ -402,6 +402,34 @@ jobs:
             find "$PWD/staging_dir" -maxdepth 5 -type f -name 'apk*' -print || true
             exit 1
           fi
+
+          # Open-Box's official x86_64 APK currently triggers a segmentation fault
+          # in ImageBuilder's bundled apk-tools 3.0.5 during mkndx. Build the
+          # upstream 3.0.6 host tool and use it for both indexing and make image.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends git meson ninja-build pkg-config libssl-dev zlib1g-dev
+          git clone --depth 1 --branch v3.0.6 https://github.com/alpinelinux/apk-tools.git /tmp/apk-tools
+          meson setup /tmp/apk-tools/build /tmp/apk-tools \
+            -Dcrypto_backend=openssl \
+            -Durl_backend=wget \
+            -Ddocs=disabled \
+            -Dhelp=disabled \
+            -Dlua=disabled \
+            -Dpython=disabled \
+            -Dtests=disabled \
+            -Dzstd=disabled \
+            -Dminimal=false
+          meson compile -C /tmp/apk-tools/build
+          NEW_APK_BIN=$(find /tmp/apk-tools/build -type f -name apk -executable -print -quit)
+          if [ -z "$NEW_APK_BIN" ]; then
+            echo "ERROR: apk-tools 3.0.6 build did not produce apk executable"
+            find /tmp/apk-tools/build -type f -maxdepth 5 -print
+            exit 1
+          fi
+          echo "Replacing ImageBuilder apk tool with upstream 3.0.6"
+          "$NEW_APK_BIN" --version
+          cp "$NEW_APK_BIN" "$APK_BIN"
+          chmod 755 "$APK_BIN"
           echo "Using APK tool: $APK_BIN"
           "$APK_BIN" --version
 
